@@ -2,6 +2,8 @@
 
 # Cash Sloth V3
 
+Android Mercurius MVP 0.1: see the [build, architecture and Pixel test guide](docs/mercurius-android-mvp-0.1.md).
+
 **An offline-first point of sale for Switzerland.**
 
 Built by **Faultir Softworks** · CHF · Windows desktop · Future Raspberry Pi host

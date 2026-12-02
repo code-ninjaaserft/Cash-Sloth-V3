@@ -15,13 +15,15 @@ const allowed = {
   'pos-ui': ['contracts', 'ui', 'i18n'],
   'customer-display': ['contracts', 'ui', 'i18n'],
   'pi-host': ['domain', 'application', 'contracts', 'infrastructure-sqlite', 'platform'],
+  android: ['domain', 'application', 'contracts'],
 };
-const portable = new Set(['domain', 'application', 'contracts', 'ui', 'i18n', 'pos-ui', 'customer-display']);
+const portable = new Set(['domain', 'application', 'contracts', 'ui', 'i18n', 'pos-ui', 'customer-display', 'android']);
 const externalAllowed = {
   domain: [], application: [], contracts: ['zod'],
   'infrastructure-sqlite': ['drizzle-orm'], platform: [],
   ui: ['react'], i18n: [], desktop: ['electron'],
   'pos-ui': ['react', 'react-dom'], 'customer-display': [], 'pi-host': [],
+  android: ['react', 'react-dom', '@capacitor/core'],
 };
 const builtin = new Set(builtinModules.flatMap((name) => [name, name.replace(/^node:/u, '')]));
 const roots = [];
@@ -64,6 +66,8 @@ for (const root of roots) {
         else errors.push(`${relative('.', file)}: computed module loading is not allowed`);
       }
       if (specifier) {
+        const mobilePresentation = name === 'android' && relative(root, file).startsWith(`src${sep}`) && relative(root, file) !== `src${sep}main.tsx` && !relative(root, file).startsWith(`src${sep}platform${sep}`);
+        if (mobilePresentation && (specifier === '@cash-sloth/application' || specifier.startsWith('@capacitor/'))) errors.push(`${relative('.', file)}: mobile presentation must use contracts and pure domain helpers`);
         if (portable.has(name) && (specifier.startsWith('node:') || builtin.has(specifier) || specifier === 'electron' || /(?:sqlite|drizzle)/u.test(specifier))) errors.push(`${name}: forbidden platform import ${specifier}`);
         if (specifier.startsWith('@cash-sloth/')) {
           const dep = specifier.split('/')[1];

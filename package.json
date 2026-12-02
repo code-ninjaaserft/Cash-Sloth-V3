@@ -6,6 +6,8 @@
   "packageManager": "pnpm@11.25.0",
   "engines": { "node": ">=24.22.1 <25", "pnpm": "11.25.0" },
   "scripts": {
+    "android:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1",
+    "test:mobile": "playwright test --config playwright.mobile.config.ts",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && node scripts/check-boundaries.mjs",

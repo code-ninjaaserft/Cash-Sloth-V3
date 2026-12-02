@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cash Sloth</string>
+    <string name="title_activity_main">Cash Sloth</string>
+    <string name="package_name">com.faultirsoftworks.cashsloth.mobile.dev</string>
+    <string name="custom_url_scheme">com.faultirsoftworks.cashsloth.mobile.dev</string>
+</resources>

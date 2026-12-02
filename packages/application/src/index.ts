@@ -1,5 +1,6 @@
 import type { SystemInfo } from '@cash-sloth/contracts';
 export * from './ports.js';
+export * from './mobile-service.js';
 export * from './pos-service.js';
 export * from './catalog-ports.js';
 export * from './catalog-service.js';

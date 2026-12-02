@@ -1,0 +1,22 @@
+{
+  "name": "@cash-sloth/android",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "sync": "pnpm build && cap sync android",
+    "apk": "pnpm sync && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@cash-sloth/domain": "workspace:*",
+    "@cash-sloth/contracts": "workspace:*",
+    "@cash-sloth/application": "workspace:*",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/android": "8.6.3",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": { "@capacitor/cli": "8.6.3", "vite": "catalog:" }
+}

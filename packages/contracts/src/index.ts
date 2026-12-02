@@ -11,6 +11,7 @@ export * from './payments.js';
 export * from './management.js';
 export * from './history.js';
 export * from './files.js';
+export * from './mobile.js';
 
 export const ChannelSchema = z.enum(['development', 'beta', 'stable']);
 export type Channel = z.infer<typeof ChannelSchema>;
