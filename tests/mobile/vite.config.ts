@@ -5,6 +5,9 @@ const fromAndroid = createRequire(
   new URL('../../apps/android/package.json', import.meta.url),
 );
 export default defineConfig({
+  publicDir: fileURLToPath(
+    new URL('../../apps/android/public', import.meta.url),
+  ),
   resolve: {
     alias: {
       '@cash-sloth/application': fileURLToPath(

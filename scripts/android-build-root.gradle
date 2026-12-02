@@ -1,0 +1,8 @@
+// Optional Windows/OneDrive workaround. Only generated Gradle output is relocated.
+def outputRoot = System.getenv('CASH_SLOTH_ANDROID_BUILD_ROOT')
+if (outputRoot == null || !new File(outputRoot).isAbsolute()) {
+    throw new GradleException('CASH_SLOTH_ANDROID_BUILD_ROOT must be absolute')
+}
+gradle.beforeProject { project ->
+    project.layout.buildDirectory.set(new File(outputRoot, project.name))
+}

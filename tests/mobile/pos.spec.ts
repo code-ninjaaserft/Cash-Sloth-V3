@@ -14,6 +14,8 @@ test('repeated product taps and quantity controls preserve every input', async (
     const tile = document.querySelector<HTMLButtonElement>('.tile')!;
     for (let i = 0; i < 10; i++) tile.click();
   });
+  await expect(page.locator('.badge').first()).toHaveText('10');
+  await page.getByRole('button', { name: /Warenkorb öffnen/ }).tap();
   await expect(page.getByLabel('Kaffee Anzahl', { exact: true })).toHaveText(
     '10',
   );
@@ -210,6 +212,7 @@ test('clear cart requires deliberate confirmation and buttons are accessible tou
   await page
     .getByRole('button', { name: 'Kaffee hinzufügen', exact: false })
     .tap();
+  await page.getByRole('button', { name: /Warenkorb öffnen/ }).tap();
   await page.getByRole('button', { name: 'Leeren', exact: true }).tap();
   await expect(
     page.getByRole('dialog', { name: 'Warenkorb leeren?' }),

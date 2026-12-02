@@ -1,173 +1,18 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   MobileApi,
   MobileCommand,
   MobileProduct,
   MobileState,
 } from '@cash-sloth/contracts';
-import {
-  calculateCashPayment,
-  formatChf,
-  parseChfInput,
-  type Sale,
-} from '@cash-sloth/domain';
-
-function Sheet({
-  title,
-  children,
-  close,
-}: {
-  title: string;
-  children: ReactNode;
-  close?: (() => void) | undefined;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        close?.();
-      }}
-    >
-      <div className="sheet-title">
-        <h2>{title}</h2>
-        {close && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Schliessen"
-            onClick={close}
-          >
-            ×
-          </button>
-        )}
-      </div>
-      {children}
-    </dialog>
-  );
-}
-
-function ProductEditor({
-  product,
-  busy,
-  save,
-  close,
-  uncertain,
-  recover,
-}: {
-  product: MobileProduct;
-  busy: boolean;
-  save: (value: MobileProduct) => Promise<void>;
-  close: () => void;
-  uncertain: boolean;
-  recover: () => void;
-}) {
-  const [name, setName] = useState(product.name);
-  const [price, setPrice] = useState(
-    formatChf(product.unitPriceRappen).replace('CHF ', ''),
-  );
-  const [active, setActive] = useState(product.active);
-  const [color, setColor] = useState(product.color);
-  const [error, setError] = useState('');
-  return (
-    <Sheet title="Produkt bearbeiten" close={busy ? undefined : close}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setError('');
-          try {
-            const value = {
-              ...product,
-              name,
-              unitPriceRappen: parseChfInput(price),
-              active,
-              color,
-            };
-            void save(value)
-              .then(close)
-              .catch(() =>
-                setError(
-                  'Nicht gespeichert. Eingaben prüfen oder Speicherstatus erneut laden.',
-                ),
-              );
-          } catch {
-            setError(
-              'Preis als CHF mit höchstens zwei Nachkommastellen eingeben.',
-            );
-          }
-        }}
-      >
-        <label>
-          Name
-          <input
-            autoFocus
-            required
-            maxLength={200}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label>
-          Preis in CHF
-          <input
-            required
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-          />
-        </label>
-        <label>
-          Farbe
-          <select
-            value={color}
-            onChange={(event) =>
-              setColor(event.target.value as MobileProduct['color'])
-            }
-          >
-            <option value="emerald">Smaragd</option>
-            <option value="lime">Limette</option>
-            <option value="gold">Gold</option>
-            <option value="blue">Blau</option>
-            <option value="rose">Rosé</option>
-            <option value="slate">Schiefer</option>
-          </select>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={active}
-            onChange={(event) => setActive(event.target.checked)}
-          />
-          Aktiv im Verkauf
-        </label>
-        <p className="muted">
-          Deaktivieren entfernt die Kachel aus dem Verkauf. Der Platz bleibt
-          hier bearbeitbar; frühere Verkäufe bleiben erhalten.
-        </p>
-        {error && <p role="alert">{error}</p>}
-        {uncertain && (
-          <button type="button" onClick={recover}>
-            Gespeicherten Status prüfen
-          </button>
-        )}
-        <button className="primary wide" disabled={busy} type="submit">
-          Produkt speichern
-        </button>
-      </form>
-    </Sheet>
-  );
-}
+import { formatChf, type Sale } from '@cash-sloth/domain';
+import { Icon } from './ui/icon.js';
+import { Sheet } from './ui/sheet.js';
+import { ProductEditor } from './ui/product-editor.js';
+import { ProductGrid } from './ui/catalog.js';
+import { CartDock, CartPanel } from './ui/cart.js';
+import { CashCheckout, Receipt } from './ui/checkout.js';
+import { useSplitView } from './ui/layout.js';
 
 export function MobileApp({ api }: { api: MobileApi }) {
   const [state, setState] = useState<MobileState | null>(null);
@@ -180,6 +25,9 @@ export function MobileApp({ api }: { api: MobileApi }) {
   const [received, setReceived] = useState('');
   const [sales, setSales] = useState<readonly Sale[]>([]);
   const [detail, setDetail] = useState<Sale | null>(null);
+  const [cartExpanded, setCartExpanded] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const split = useSplitView(mainRef, `${tab}-${state !== null}`);
   const active = useRef(false);
   const actionQueue = useRef<Promise<unknown>>(Promise.resolve());
   const actionCount = useRef(0);
@@ -286,65 +134,84 @@ export function MobileApp({ api }: { api: MobileApi }) {
         </button>
       </main>
     );
-  const pending = state.pending;
   const locked =
-    busy || uncertain || pending !== null || state.receipt !== null;
-  const cartLocked = uncertain || pending !== null || state.receipt !== null;
-  let change: number | null = null;
-  let cashValid = true;
-  if (pending !== null) {
-    try {
-      change = calculateCashPayment(
-        pending.amountDueRappen,
-        pending.cashReceivedRappen ??
-          (received.trim() === ''
-            ? pending.amountDueRappen
-            : parseChfInput(received)),
-      ).changeRappen;
-    } catch {
-      cashValid = false;
-    }
-  }
+    busy || uncertain || state.pending !== null || state.receipt !== null;
+  const cartLocked =
+    uncertain || state.pending !== null || state.receipt !== null;
+  const modalOpen =
+    editing !== null ||
+    confirmClear ||
+    state.pending !== null ||
+    state.receipt !== null ||
+    detail !== null ||
+    (tab === 'sell' && cartExpanded && !split);
+  const checkout = () => {
+    setReceived('');
+    setCartExpanded(false);
+    act({ type: 'prepare' });
+  };
+  const cartProps = {
+    cart: state.cart,
+    locked,
+    cartLocked,
+    act,
+    clear: () => setConfirmClear(true),
+    checkout,
+    error,
+    uncertain,
+    recover: () => void reload(),
+  };
   return (
     <div className="app">
-      <header>
+      <header
+        className="app-header"
+        inert={modalOpen}
+        aria-hidden={modalOpen || undefined}
+      >
         <div className="brand">
           <img src="./icon.png" alt="Cash Sloth V3" />
           <div>
             <h1>Cash Sloth</h1>
-            <span>Deine mobile Kasse</span>
+            <span>Einfach verkaufen.</span>
           </div>
         </div>
+        <nav className="app-nav" aria-label="Hauptnavigation">
+          <button
+            disabled={locked}
+            aria-current={tab === 'sell' ? 'page' : undefined}
+            onClick={() => setTab('sell')}
+          >
+            <Icon name="grid" />
+            Verkaufen
+          </button>
+          <button
+            disabled={locked}
+            aria-current={tab === 'products' ? 'page' : undefined}
+            onClick={() => setTab('products')}
+          >
+            <Icon name="edit" />
+            Produkte
+          </button>
+          <button
+            disabled={locked}
+            aria-current={tab === 'sales' ? 'page' : undefined}
+            onClick={() => void showSales()}
+          >
+            <Icon name="receipt" />
+            Verkäufe
+          </button>
+        </nav>
         <span className="offline">
-          <i />
-          Lokal · Offline
+          <span aria-hidden="true">●</span> Lokal · Offline
         </span>
       </header>
-      <nav aria-label="Hauptnavigation">
-        <button
-          disabled={locked}
-          aria-current={tab === 'sell' ? 'page' : undefined}
-          onClick={() => setTab('sell')}
-        >
-          Verkaufen
-        </button>
-        <button
-          disabled={locked}
-          aria-current={tab === 'products' ? 'page' : undefined}
-          onClick={() => setTab('products')}
-        >
-          Produkte
-        </button>
-        <button
-          disabled={locked}
-          aria-current={tab === 'sales' ? 'page' : undefined}
-          onClick={() => void showSales()}
-        >
-          Verkäufe
-        </button>
-      </nav>
       {error && (
-        <aside className="error" role="alert">
+        <aside
+          className="app-alert error"
+          role="alert"
+          inert={modalOpen}
+          aria-hidden={modalOpen || undefined}
+        >
           <p>{error}</p>
           {uncertain && (
             <button disabled={busy} onClick={() => void reload()}>
@@ -353,174 +220,109 @@ export function MobileApp({ api }: { api: MobileApi }) {
           )}
         </aside>
       )}
-      <main>
+      <main
+        ref={mainRef}
+        className={tab === 'sell' ? 'selling' : 'management'}
+        inert={modalOpen}
+        aria-hidden={modalOpen || undefined}
+      >
         {tab === 'sell' && (
           <>
-            <div className="section-heading">
-              <h2>Schnell auswählen</h2>
-              <span>CHF</span>
-            </div>
-            <section className="product-grid" aria-label="Produkte">
-              {state.products
-                .filter((p) => p.active)
-                .map((product) => {
-                  const quantity = state.cart.items
-                    .filter((line) => line.productId === product.id)
-                    .reduce((sum, line) => sum + line.quantity, 0);
-                  return (
-                    <button
-                      className={`tile ${product.color}`}
-                      key={product.id}
-                      disabled={cartLocked}
-                      onClick={() =>
-                        act({ type: 'add', productId: product.id })
-                      }
-                      aria-label={`${product.name} hinzufügen, ${formatChf(product.unitPriceRappen)}`}
-                    >
-                      <span className="tile-top">
-                        <span className="tile-mark" aria-hidden="true">
-                          {product.name.slice(0, 1).toUpperCase()}
-                        </span>
-                        {quantity > 0 && (
-                          <span
-                            className="badge"
-                            aria-label={`${quantity} im Warenkorb`}
-                          >
-                            {quantity}
-                          </span>
-                        )}
-                      </span>
-                      <span className="product-name">{product.name}</span>
-                      <span className="price">
-                        {formatChf(product.unitPriceRappen)}
-                      </span>
-                    </button>
-                  );
-                })}
-            </section>
-            {!state.products.some((p) => p.active) && (
-              <p>
-                Alle Produkte sind deaktiviert. Unter «Produkte» wieder
-                aktivieren.
-              </p>
+            <ProductGrid
+              products={state.products}
+              cart={state.cart}
+              locked={cartLocked}
+              busy={busy}
+              add={(productId) => act({ type: 'add', productId })}
+            />
+            {split ? (
+              <CartPanel {...cartProps} />
+            ) : (
+              <>
+                <CartDock
+                  cart={state.cart}
+                  locked={locked}
+                  expanded={cartExpanded}
+                  expand={() => setCartExpanded(true)}
+                  checkout={checkout}
+                />
+                {!cartExpanded && <div id="cart-panel" hidden />}
+              </>
             )}
-            <section aria-label="Warenkorb" className="cart">
-              <div className="section-heading">
-                <h2>
-                  Warenkorb{' '}
-                  <small>
-                    {state.cart.items.reduce(
-                      (sum, line) => sum + line.quantity,
-                      0,
-                    )}
-                  </small>
-                </h2>
-                <button
-                  className="text-button"
-                  disabled={locked || !state.cart.items.length}
-                  onClick={() => setConfirmClear(true)}
-                >
-                  Leeren
-                </button>
-              </div>
-              {!state.cart.items.length && (
-                <div className="empty">
-                  <span aria-hidden="true">＋</span>
-                  <p>
-                    Ein Produkt antippen.
-                    <br />
-                    <strong>Und los geht’s.</strong>
-                  </p>
-                </div>
-              )}
-              {state.cart.items.map((line) => (
-                <article className="cart-line" key={line.id}>
-                  <div className="line-name">
-                    <strong>{line.productName}</strong>
-                    <span>{formatChf(line.unitPriceRappen)} pro Stück</span>
-                  </div>
-                  <strong>{formatChf(line.lineTotalRappen)}</strong>
-                  <div className="quantity-controls">
-                    <button
-                      disabled={cartLocked}
-                      aria-label={`${line.productName} verringern`}
-                      onClick={() =>
-                        act({ type: 'adjust', lineId: line.id, delta: -1 })
-                      }
-                    >
-                      −
-                    </button>
-                    <output aria-label={`${line.productName} Anzahl`}>
-                      {line.quantity}
-                    </output>
-                    <button
-                      disabled={cartLocked || line.quantity >= 9999}
-                      aria-label={`${line.productName} erhöhen`}
-                      onClick={() =>
-                        act({ type: 'adjust', lineId: line.id, delta: 1 })
-                      }
-                    >
-                      +
-                    </button>
-                    <button
-                      className="text-button remove"
-                      disabled={locked}
-                      aria-label={`${line.productName} entfernen`}
-                      onClick={() => act({ type: 'remove', lineId: line.id })}
-                    >
-                      Entfernen
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </section>
           </>
         )}
         {tab === 'products' && (
-          <section>
-            <div className="section-heading">
-              <h2>Deine sechs Produkte</h2>
+          <section className="management-content">
+            <div className="panel-heading">
+              <div>
+                <span className="eyebrow">DEIN SORTIMENT</span>
+                <h2>Sechs Plätze. Deine Auswahl.</h2>
+              </div>
             </div>
             <p className="muted">
-              Namen, Preise und Farben anpassen. Historische Verkäufe behalten
+              Namen, Preise und Farben anpassen. Gespeicherte Verkäufe behalten
               ihre ursprünglichen Werte.
             </p>
-            {state.products.map((product, index) => (
-              <button
-                className="product-edit"
-                key={product.id}
-                disabled={locked}
-                onClick={() => setEditing(product)}
-              >
-                <span className={`swatch ${product.color}`}>{index + 1}</span>
-                <span>
-                  <strong>{product.name}</strong>
-                  <small>
-                    {product.active
-                      ? formatChf(product.unitPriceRappen)
-                      : 'Deaktiviert'}
-                  </small>
-                </span>
-                <span aria-hidden="true">›</span>
-              </button>
-            ))}
+            <div className="product-edit-list">
+              {state.products.map((product, index) => (
+                <button
+                  className="product-edit"
+                  key={product.id}
+                  disabled={locked}
+                  onClick={() => setEditing(product)}
+                >
+                  <span className={`swatch ${product.color}`}>
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span>
+                    <strong>{product.name}</strong>
+                    <small>
+                      {product.active
+                        ? formatChf(product.unitPriceRappen)
+                        : 'Deaktiviert'}
+                    </small>
+                  </span>
+                  <Icon name="edit" />
+                </button>
+              ))}
+            </div>
           </section>
         )}
         {tab === 'sales' && (
-          <section>
-            <div className="section-heading">
-              <h2>Letzte 20 Verkäufe</h2>
-              <button disabled={busy} onClick={() => void showSales()}>
+          <section className="management-content">
+            <div className="panel-heading">
+              <div>
+                <span className="eyebrow">LOKAL GESPEICHERT</span>
+                <h2>Deine letzten Verkäufe</h2>
+              </div>
+              <button
+                className="text-button"
+                disabled={busy}
+                onClick={() => void showSales()}
+              >
                 Aktualisieren
               </button>
             </div>
-            {sales.length === 0 && <p>Noch keine gespeicherten Verkäufe.</p>}
+            <p className="muted">
+              Die letzten 20 Verkäufe. Alle Beträge und Artikel bleiben im
+              ursprünglichen Stand erhalten.
+            </p>
+            {sales.length === 0 && (
+              <div className="empty">
+                <Icon name="receipt" />
+                <h3>Hier beginnt dein Verkaufstag</h3>
+                <p>Dein erster abgeschlossener Verkauf erscheint hier.</p>
+              </div>
+            )}
             {sales.map((sale) => (
               <button
                 className="sale-row"
                 key={sale.id}
                 onClick={() => setDetail(sale)}
               >
+                <span className="history-icon">
+                  <Icon name="receipt" />
+                </span>
                 <span>
                   <strong>
                     {new Date(sale.completedAt).toLocaleString('de-CH')}
@@ -536,26 +338,20 @@ export function MobileApp({ api }: { api: MobileApi }) {
           </section>
         )}
       </main>
-      {tab === 'sell' && (
-        <footer>
-          <div>
-            <span>Total</span>
-            <strong aria-live="polite">
-              {formatChf(state.cart.subtotalRappen)}
-            </strong>
-          </div>
-          <button
-            className="primary"
-            disabled={locked || !state.cart.items.length}
-            onClick={() => {
-              setReceived('');
-              act({ type: 'prepare' });
-            }}
+      {tab === 'sell' &&
+        cartExpanded &&
+        !split &&
+        !state.pending &&
+        !state.receipt && (
+          <Sheet
+            title="Warenkorb"
+            close={() => setCartExpanded(false)}
+            className="cart-sheet"
+            inactive={confirmClear}
           >
-            Bar bezahlen <span aria-hidden="true">→</span>
-          </button>
-        </footer>
-      )}
+            {(dismiss) => <CartPanel {...cartProps} collapse={dismiss} />}
+          </Sheet>
+        )}
       {editing && (
         <ProductEditor
           product={editing}
@@ -567,149 +363,55 @@ export function MobileApp({ api }: { api: MobileApi }) {
         />
       )}
       {confirmClear && (
-        <Sheet title="Warenkorb leeren?" close={() => setConfirmClear(false)}>
-          <p>Alle Positionen aus diesem Warenkorb entfernen?</p>
-          <button
-            className="primary wide"
-            disabled={locked}
-            onClick={() => {
-              setConfirmClear(false);
-              act({ type: 'clear' });
-            }}
-          >
-            Ja, Warenkorb leeren
-          </button>
-        </Sheet>
-      )}
-      {pending && (
         <Sheet
-          title={
-            pending.status === 'confirmed'
-              ? 'Bargeld bestätigt'
-              : 'Bar bezahlen'
+          title="Warenkorb leeren?"
+          close={() => setConfirmClear(false)}
+          actions={
+            <button
+              className="primary"
+              disabled={locked}
+              onClick={() => {
+                setConfirmClear(false);
+                act({ type: 'clear' });
+              }}
+            >
+              Ja, Warenkorb leeren
+            </button>
           }
         >
-          <div className="checkout-total">
-            <span>Barbetrag</span>
-            <strong>{formatChf(pending.amountDueRappen)}</strong>
-            <small>
-              Warenwert {formatChf(pending.subtotalRappen)} · Rundung{' '}
-              {pending.roundingAdjustmentRappen > 0 ? '+' : ''}
-              {pending.roundingAdjustmentRappen} Rp.
-            </small>
-          </div>
-          {pending.status === 'prepared' ? (
-            <>
-              <label>
-                Erhalten in CHF <span className="muted">(optional)</span>
-                <input
-                  inputMode="decimal"
-                  placeholder="Passend erhalten"
-                  value={received}
-                  disabled={busy || uncertain}
-                  onChange={(event) => setReceived(event.target.value)}
-                />
-              </label>
-              <p className="change">
-                Rückgeld{' '}
-                <strong>
-                  {cashValid && change !== null
-                    ? formatChf(change)
-                    : 'Betrag prüfen'}
-                </strong>
-              </p>
-              <p className="muted">
-                Erst bestätigen, wenn das Bargeld tatsächlich erhalten wurde.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                Bargelderhalt ist dauerhaft erfasst. Kein weiteres Geld
-                annehmen. Den gespeicherten Vorgang abschliessen.
-              </p>
-              <p>
-                Erhalten: {formatChf(pending.cashReceivedRappen!)} · Rückgeld:{' '}
-                {formatChf(change ?? 0)}
-              </p>
-              <small className="sale-id">
-                Vorgang {pending.idempotencyKey}
-              </small>
-            </>
-          )}
-          {pending.status === 'prepared' && (
-            <p className="muted">
-              Bei Wiederaufnahme: Prüfen, ob Bargeld bereits erhalten wurde.
-              Bereits erhaltenes Geld hier bestätigen, kein zweites Mal
-              kassieren.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          {uncertain ? (
-            <button
-              className="primary wide"
-              disabled={busy}
-              onClick={() => void reload()}
-            >
-              Gespeicherten Status prüfen
-            </button>
-          ) : (
-            <button
-              className="primary wide"
-              disabled={busy || !cashValid}
-              onClick={() => act({ type: 'confirm', cashReceived: received })}
-            >
-              {busy
-                ? 'Wird gespeichert …'
-                : pending.status === 'confirmed'
-                  ? 'Diesen Verkauf abschliessen'
-                  : 'Bargeld erhalten · Verkauf buchen'}
-            </button>
-          )}
-          {pending.status === 'prepared' && (
-            <button
-              className="text-button wide"
-              disabled={busy || uncertain}
-              onClick={() => act({ type: 'cancel' })}
-            >
-              Kein Bargeld erhalten · Abbrechen
-            </button>
-          )}
+          <p>
+            Alle Positionen aus diesem Warenkorb entfernen? Gespeicherte
+            Verkäufe bleiben erhalten.
+          </p>
         </Sheet>
       )}
+      <CashCheckout
+        state={state}
+        received={received}
+        setReceived={setReceived}
+        busy={busy}
+        uncertain={uncertain}
+        error={error}
+        recover={() => void reload()}
+        confirm={() => act({ type: 'confirm', cashReceived: received })}
+        cancel={() => act({ type: 'cancel' })}
+      />
       {state.receipt && (
-        <Sheet title="Verkauf gespeichert">
-          <div className="success-mark" aria-hidden="true">
-            ✓
-          </div>
-          <p className="center">Barzahlung erfolgreich gespeichert</p>
-          <div className="checkout-total">
-            <strong>{formatChf(state.receipt.amountDueRappen)}</strong>
-          </div>
-          <p className="change">
-            Rückgeld{' '}
-            <strong>{formatChf(state.receipt.payment.changeRappen)}</strong>
-          </p>
-          <small className="sale-id">{state.receipt.id}</small>
-          {error && <p role="alert">{error}</p>}
-          <button
-            className="primary wide"
-            disabled={busy}
-            onClick={() =>
-              uncertain ? void reload() : act({ type: 'acknowledge' })
-            }
-          >
-            {uncertain ? 'Gespeicherten Status prüfen' : 'Nächster Verkauf →'}
-          </button>
-        </Sheet>
+        <Receipt
+          sale={state.receipt}
+          error={error}
+          uncertain={uncertain}
+          busy={busy}
+          next={() =>
+            uncertain ? void reload() : act({ type: 'acknowledge' })
+          }
+        />
       )}
       {detail && (
         <Sheet title="Gespeicherter Verkauf" close={() => setDetail(null)}>
-          <p>{new Date(detail.completedAt).toLocaleString('de-CH')}</p>
+          <p className="muted">
+            {new Date(detail.completedAt).toLocaleString('de-CH')}
+          </p>
           {detail.items.map((line) => (
             <p className="detail-line" key={line.id}>
               <span>
@@ -719,12 +421,19 @@ export function MobileApp({ api }: { api: MobileApi }) {
               <strong>{formatChf(line.lineTotalRappen)}</strong>
             </p>
           ))}
-          <p>Warenwert: {formatChf(detail.subtotalRappen)}</p>
-          <p>Rundung: {detail.roundingAdjustmentRappen} Rp.</p>
-          <p>
-            <strong>Bar: {formatChf(detail.amountDueRappen)}</strong>
+          <p className="summary-row">
+            <span>Warenwert</span>
+            <strong>{formatChf(detail.subtotalRappen)}</strong>
           </p>
-          <p>
+          <p className="summary-row">
+            <span>Rundung</span>
+            <span>{detail.roundingAdjustmentRappen} Rp.</span>
+          </p>
+          <p className="summary-row">
+            <strong>Bar</strong>
+            <strong>{formatChf(detail.amountDueRappen)}</strong>
+          </p>
+          <p className="muted">
             Erhalten: {formatChf(detail.payment.cashReceivedRappen)} · Rückgeld:{' '}
             {formatChf(detail.payment.changeRappen)}
           </p>

@@ -34,7 +34,7 @@ public class ProcessRecoveryTest {
       if (phase.equals("setup")) {
         waitFor(scenario, "document.querySelectorAll('.tile').length===6");
         evaluate(scenario, "document.querySelector('.tile').click()");
-        waitFor(scenario, "document.querySelector('.cart-line')!==null");
+        openCart(scenario);
         click(scenario, "Bar bezahlen →");
         click(scenario, "Bargeld erhalten · Verkauf buchen");
         click(scenario, "Nächster Verkauf →");
@@ -45,9 +45,10 @@ public class ProcessRecoveryTest {
         evaluate(scenario, "document.querySelectorAll('.tile')[1].click()");
         waitFor(
           scenario,
-          "document.querySelector('.cart-line').innerText.includes('Tee')"
+          "document.querySelectorAll('.tile')[1].querySelector('.badge')?.innerText==='1'"
         );
       } else if (phase.equals("draft")) {
+        openCart(scenario);
         waitFor(
           scenario,
           "document.querySelector('.cart-line')?.innerText.includes('Tee')===true"

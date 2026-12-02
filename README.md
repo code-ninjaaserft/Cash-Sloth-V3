@@ -3,6 +3,7 @@
 # Cash Sloth V3
 
 Android Mercurius MVP 0.1: see the [build, architecture and Pixel test guide](docs/mercurius-android-mvp-0.1.md).
+Mercurius MVP 0.2 refines the [mobile layout, expandable cart and checkout UX](docs/mercurius-android-mvp-0.2.md) on the same mobile branch.
 
 **An offline-first point of sale for Switzerland.**
 

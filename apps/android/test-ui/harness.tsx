@@ -8,7 +8,10 @@ import '../src/styles.css';
 
 declare global {
   interface Window {
-    mercuriusTest: { failure: 'rollback' | 'lost-reply' | null; delay: number };
+    mercuriusTest: {
+      failure: 'rollback' | 'lost-reply' | 'draft' | null;
+      delay: number;
+    };
   }
 }
 window.mercuriusTest = { failure: null, delay: 0 };
@@ -23,6 +26,8 @@ const store: MobileStore = {
   },
   save: async (revision, next) => {
     await delay();
+    if (window.mercuriusTest.failure === 'draft')
+      throw new Error('Draft failure');
     if (revision !== state?.revision) throw new Error('Conflict');
     state = structuredClone(next);
   },
@@ -40,4 +45,25 @@ const api = createMobileService(store, {
   newId: () => crypto.randomUUID(),
   now: () => new Date().toISOString(),
 });
-createRoot(document.getElementById('root')!).render(<MobileApp api={api} />);
+async function boot() {
+  if (new URLSearchParams(location.search).get('scenario') === 'many-lines') {
+    const initial = await api.load();
+    for (let revision = 0; revision < 5; revision++) {
+      for (const product of initial.products) {
+        await api.execute({
+          type: 'product',
+          product: {
+            ...product,
+            name: `${product.name} – sorgfältig zubereitete Spezialität aus unserem Sortiment `
+              .repeat(3)
+              .slice(0, 190),
+            unitPriceRappen: product.unitPriceRappen + revision,
+          },
+        });
+        await api.execute({ type: 'add', productId: product.id });
+      }
+    }
+  }
+  createRoot(document.getElementById('root')!).render(<MobileApp api={api} />);
+}
+void boot();

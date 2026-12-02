@@ -63,15 +63,29 @@ public class MobileUiTest {
     String text = org.json.JSONObject.quote(label);
     waitFor(
       scenario,
-      "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()===" +
+      "Array.from((Array.from(document.querySelectorAll('dialog[open]')).pop()||document).querySelectorAll('button')).some(b=>b.textContent.trim()===" +
         text +
         "&&!b.disabled)"
     );
     evaluate(
       scenario,
-      "Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===" +
+      "Array.from((Array.from(document.querySelectorAll('dialog[open]')).pop()||document).querySelectorAll('button')).find(b=>b.textContent.trim()===" +
         text +
         ").click()"
+    );
+  }
+
+  static void openCart(
+    ActivityScenario<MainActivity> scenario
+  ) throws Exception {
+    waitFor(
+      scenario,
+      "document.querySelector('.cart-summary')!==null || document.querySelector('.cart-panel')!==null"
+    );
+    evaluate(scenario, "document.querySelector('.cart-summary')?.click()");
+    waitFor(
+      scenario,
+      "document.querySelector('.cart-panel')?.getClientRects().length>0"
     );
   }
 
@@ -99,7 +113,7 @@ public class MobileUiTest {
       waitFor(scenario, "!document.querySelector('dialog')");
       click(scenario, "Verkaufen");
       evaluate(scenario, "document.querySelector('.tile').click()");
-      waitFor(scenario, "document.querySelector('.cart-line')!==null");
+      openCart(scenario);
       scenario.moveToState(Lifecycle.State.CREATED);
       scenario.moveToState(Lifecycle.State.RESUMED);
       waitFor(
